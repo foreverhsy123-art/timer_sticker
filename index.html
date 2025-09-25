@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>老鼠貼紙行為實驗碼表</title>
+<style>
+  :root{
+    --bg:#f0f8ff; --card:#ffffff; --border:#d1d5db; --zebra:#f9fafb;
+    --green:#22c55e; --green-h:#16a34a; --orange:#fb923c; --orange-h:#f97316;
+    --red:#ef4444; --red-h:#dc2626; --accent:#3b82f6; --hi-bg:#bfdbfe; --hi-fg:#1e3a8a;
+  }
+  body{ margin:0; padding:24px; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans TC",Arial;
+        background:var(--bg); color:#111827;}
+  .container{ max-width:1100px; margin:0 auto; }
+  .card{ background:var(--card); border:1px solid var(--border); border-radius:16px; box-shadow:0 8px 24px rgba(0,0,0,.06);
+         padding:20px; margin-bottom:20px; text-align:center; }
+  h1{ font-size:28px; margin:0 0 12px 0; }
+  .row{ display:flex; gap:12px; flex-wrap:wrap; align-items:center; justify-content:center }
+  input[type="text"], select{ padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:#fff; min-width:160px; }
+  .big-btn{ display:block; width:100%; max-width:560px; margin:12px auto 6px; border:none; color:#fff; font-size:28px; font-weight:800;
+            padding:140px 24px; border-radius:18px; box-shadow:0 10px 20px rgba(0,0,0,.12); }
+  .btn-green{ background:var(--green) } .btn-orange{ background:var(--orange) } .btn-red{ background:var(--red) }
+  .small-btn{ display:block; width:100%; max-width:560px; margin:6px auto 0; border:none; color:#fff; background:#9ca3af; font-size:16px; font-weight:700;
+              padding:12px 16px; border-radius:12px; }
+  .timer{ text-align:center; font-size:22px; font-weight:700; color:var(--accent); margin-top:6px; }
+  .table-wrap{ max-height:60vh; overflow:auto; border:1px dashed var(--border); border-radius:12px; padding:6px; background:#fff; }
+  table{ width:100%; min-width:1200px; border-collapse:separate; border-spacing:0; table-layout:fixed; text-align:center; }
+  thead th{ position:sticky; top:0; background:#eef2ff; border-bottom:2px solid var(--border); padding:10px; }
+  tbody td, tbody th{ border-bottom:1px solid var(--border); padding:12px 10px; }
+  tbody tr:nth-child(2n){ background:var(--zebra) }
+  .highlight-badge{ margin:8px auto; font-size:24px; font-weight:900; color:var(--hi-fg); background:var(--hi-bg);
+                    padding:12px 20px; border-radius:14px; display:inline-block; }
+  .cell{ white-space:nowrap; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card"><h1>🐭 老鼠貼紙行為實驗碼表</h1></div>
+
+  <div class="card">
+    <div class="row">
+      <label>新增老鼠：</label>
+      <input id="mouseName" type="text" placeholder="輸入名稱或留白自動編號"/>
+      <button id="addMouseBtn">新增</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label>選擇老鼠：</label><select id="mouseSelect"></select>
+      <label>選擇手：</label><select id="handSelect"><option value="left">左手</option><option value="right">右手</option></select>
+    </div>
+    <div><button id="exportCsvBtn">匯出 CSV</button></div>
+  </div>
+
+  <div class="card" id="controlsCard">
+    <div id="highlightBadge" class="highlight-badge">尚未開始（請先新增老鼠）</div>
+    <button id="mainBtn" class="big-btn btn-green">開始計時</button>
+    <div class="timer" id="timerDisplay">目前：0:00.000</div>
+    <button id="resetBtn" class="small-btn">哎！重來</button>
+  </div>
+
+  <div class="card">
+    <h3>紀錄表</h3>
+    <div class="table-wrap">
+      <table><thead><tr><th>老鼠</th><th>左手1</th><th>左手2</th><th>左手3</th><th>右手1</th><th>右手2</th><th>右手3</th></tr></thead>
+      <tbody id="recordsBody"></tbody></table>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  function fmt(ms){ if(ms==="X"||ms==null) return "X";
+    const t=Math.max(0,Math.round(ms)); const s=Math.floor(t/1000);
+    return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")+"."+String(t%1000).padStart(3,"0"); }
+  let mice=[],count=0,phase="start",start=null,found=null,ticker=null,timerId=null;
+  const mouseName=document.getElementById("mouseName"), addBtn=document.getElementById("addMouseBtn"),
+        sel=document.getElementById("mouseSelect"), hand=document.getElementById("handSelect"),
+        mainBtn=document.getElementById("mainBtn"), resetBtn=document.getElementById("resetBtn"),
+        timerDisp=document.getElementById("timerDisplay"), body=document.getElementById("recordsBody"),
+        badge=document.getElementById("highlightBadge"), exp=document.getElementById("exportCsvBtn");
+
+  addBtn.onclick=()=>{ let n=mouseName.value.trim(); if(!n)n="Mouse "+(++count); else count++;
+    mice.push({name:n,left:[null,null,null],right:[null,null,null]}); sel.innerHTML="";
+    mice.forEach((m,i)=>{let o=document.createElement("option");o.value=i;o.textContent=m.name;sel.appendChild(o)});
+    sel.value=mice.length-1; hand.value="left"; mouseName.value=""; render(); updateBadge(); };
+  sel.onchange=()=>{ if(mice[sel.value] && mice[sel.value].left.concat(mice[sel.value].right).every(v=>v==null))hand.value="left"; updateBadge(); };
+  hand.onchange=updateBadge;
+  mainBtn.onclick=()=>{ let c=ctx(); if(!c){alert("請先新增老鼠");return;} if(c.trialIdx==-1){alert("該手已完成");return;}
+    if(phase=="start")startRun(); else if(phase=="found")markFound(); else markRemoved(); };
+  resetBtn.onclick=()=>{reset();alert("已清除此輪");};
+  exp.onclick=exportCSV;
+
+  function ctx(){ if(!mice.length)return null; let m=mice[sel.value],h=hand.value,t=m[h].findIndex(v=>v==null);return{m,h,trialIdx:t}; }
+  function updateBadge(){ let c=ctx(); if(!c){badge.textContent="尚未開始（請先新增老鼠）";return;}
+    badge.textContent=c.m.name+"｜"+(c.h=="left"?"左手":"右手")+"｜第 "+(c.trialIdx==-1?3:c.trialIdx+1)+" 次"; }
+  function render(){ body.innerHTML=""; mice.forEach(m=>{let tr=document.createElement("tr"),td=document.createElement("td");td.textContent=m.name;tr.appendChild(td);
+    ["left","right"].forEach(h=>{for(let i=0;i<3;i++){let td=document.createElement("td");let v=m[h][i];
+      td.textContent=v? (v=="免測"?"免測":fmt(v.found)+" / "+fmt(v.removed)+(v.interval=="X"?"":"（間隔 "+fmt(v.interval)+"）")):"—";tr.appendChild(td);}}); body.appendChild(tr);}); }
+
+  function startRun(){ phase="found"; start=performance.now(); found=null; mainBtn.textContent="發現貼紙"; mainBtn.className="big-btn btn-orange";
+    ticker=setInterval(()=>{timerDisp.textContent="目前："+fmt(performance.now()-start);},33); timerId=setTimeout(()=>fin("timeout"),120000); }
+  function markFound(){ found=performance.now(); phase="removed"; mainBtn.textContent="撕掉貼紙"; mainBtn.className="big-btn btn-red"; }
+  function markRemoved(){ fin("removed"); }
+  function fin(mode){ clearTimeout(timerId); clearInterval(ticker); ticker=null;
+    let e=performance.now()-start,f="X",r="X",i="X",isec=NaN;
+    if(mode=="removed"){r=Math.round(e); if(found){f=Math.round(found-start);i=r-f;isec=i/1000;}} else if(mode=="timeout"){ if(found)f=Math.round(found-start); }
+    if(confirm(`是否保留此次紀錄？\n發現:${fmt(f)} 撕掉:${fmt(r)}${i==="X"?"":", 間隔:"+fmt(i)}`)){ save(f,r,i,isec); }
+    reset(); }
+  function save(f,r,i,isec){ let c=ctx(); if(!c)return; c.m[c.h][c.trialIdx]={found:f,removed:r,interval:i,intervalSec:isec};
+    if(c.trialIdx==1){ let r1=c.m[c.h][0],r2=c.m[c.h][1]; if(r1.found=="X"&&r1.removed=="X"&&r2.found=="X"&&r2.removed=="X"){c.m[c.h][2]="免測";}
+      else if(r1.interval!="X"&&r2.interval!="X"&&!isNaN(r1.intervalSec)&&!isNaN(r2.intervalSec)){ if(Math.abs(r1.intervalSec-r2.intervalSec)<=10)c.m[c.h][2]="免測"; } }
+    render(); updateBadge(); }
+  function reset(){phase="start";start=null;found=null;mainBtn.textContent="開始計時";mainBtn.className="big-btn btn-green";timerDisp.textContent="目前：0:00.000";}
+  function exportCSV(){ if(!mice.length){alert("沒有資料");return;} let h=["mouse","left1","left2","left3","right1","right2","right3"],rows=[h.join(",")];
+    mice.forEach(m=>{let cells=[];["left","right"].forEach(h=>{for(let i=0;i<3;i++){let v=m[h][i];cells.push(v?(v=="免測"?"免測":fmt(v.found)+" / "+fmt(v.removed)+(v.interval=="X"?"":"（間隔 "+fmt(v.interval)+"）")):"—");}});
+      rows.push([m.name,...cells].join(","));}); let blob=new Blob([rows.join("\n")],{type:"text/csv"}),a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);a.download="mouse_timer.csv";a.click(); }
+})();</script>
+</body></html>
